@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Collection
 from typing import Iterable, Sequence
 
 from cnc_spindle_index.axis_spec_inverted.contracts import AxisFilterSpec, StaleEpochHashError
@@ -30,12 +31,17 @@ class MachiningSlotQueryService:
         rrf_k: int = 60,
         zero_var_eps: float = 1e-12,
         channel_weights: dict[str, float] | None = None,
+        availability_provider: Callable[[], Collection[str]] | None = None,
     ) -> None:
         self._axis_service = axis_service
         self._bitmap_service = bitmap_service
         self.rrf_k = int(rrf_k)
         self.zero_var_eps = float(zero_var_eps)
         self.channel_weights = dict(channel_weights) if channel_weights else None
+        # Shared persistent availability state: the same durable lock/quarantine set
+        # used by commit admission. When it changes, the cache key fingerprint changes
+        # and epoch broadcast clears the cache, so retrieval always recomputes.
+        self._availability_provider = availability_provider
         self._active_epoch_id = axis_service.active_epoch_id
         self._active_revision = axis_service.active_revision
         self._active_config_hash = axis_service.active_config_hash
@@ -60,9 +66,19 @@ class MachiningSlotQueryService:
         self._active_config_hash = config_hash
         self._query_cache.clear()
 
-    def _cache_key(self, query: SlotSearchQuery) -> tuple[object, ...]:
+    def _current_unavailable(self) -> tuple[str, ...]:
+        if self._availability_provider is None:
+            return ()
+        try:
+            return tuple(sorted(str(machine_id) for machine_id in self._availability_provider()))
+        except Exception:
+            # Availability storage must never break retrieval; segment/epoch filters still apply.
+            return ()
+
+    def _cache_key(self, query: SlotSearchQuery, unavailable: tuple[str, ...] = ()) -> tuple[object, ...]:
         return (
             self._active_config_hash,
+            unavailable,
             query.required_x_mm,
             query.required_y_mm,
             query.required_z_mm,
@@ -88,7 +104,8 @@ class MachiningSlotQueryService:
                 component="machining_slot_query",
             )
 
-        key = self._cache_key(query)
+        unavailable = self._current_unavailable()
+        key = self._cache_key(query, unavailable)
         cached = self._query_cache.get(key)
         if cached is not None:
             return SlotSearchResponse(
@@ -122,7 +139,12 @@ class MachiningSlotQueryService:
         )
         bitmap_ids = self._bitmap_service.filter_slot_ids(bitmap_query)
 
-        candidates = [slot for slot in axis_matches if slot.slot_id in bitmap_ids]
+        unavailable_set = set(unavailable)
+        candidates = [
+            slot
+            for slot in axis_matches
+            if slot.slot_id in bitmap_ids and slot.machine_id not in unavailable_set
+        ]
         if not candidates:
             response = SlotSearchResponse(
                 query_id=query.query_id,

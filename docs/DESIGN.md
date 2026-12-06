@@ -22,6 +22,7 @@
 | `spindle_fault_rollback` | 主轴动平衡报警/刀库卡刀触发停机隔离与撤排回滚至指定健康世代 | 模块门面 `service.py` | `src/cnc_spindle_index/spindle_fault_rollback/contracts.py`, `src/cnc_spindle_index/spindle_fault_rollback/spindle_revert.py`, `src/cnc_spindle_index/spindle_fault_rollback/service.py` | `tests/test_spindle_fault_rollback.py` |
 | `machining_slot_query` | Welford 单趟方差归一化、RRF/Z-Score 异构融合、空命中保护与批推理不变性 | 模块门面 `service.py` | `src/cnc_spindle_index/machining_slot_query/contracts.py`, `src/cnc_spindle_index/machining_slot_query/slot_retriever.py`, `src/cnc_spindle_index/machining_slot_query/service.py` | `tests/test_machining_slot_query.py` |
 | `shop_index_receipt` | 世代提交与停机回滚 SHA-256 链式凭证落账及原子 JSON 快照导出 | 模块门面 `service.py` | `src/cnc_spindle_index/shop_index_receipt/contracts.py`, `src/cnc_spindle_index/shop_index_receipt/receipt_store.py`, `src/cnc_spindle_index/shop_index_receipt/service.py` | `tests/test_shop_index_receipt.py` |
+| `machine_availability` | 锁定与隔离跨世代持久保存、检修验收 PASS 复机、不可用机台排班暂存与复机撞档对账，向排产准入与检索提供同一可用集合 | 模块门面 `service.py` | `src/cnc_spindle_index/machine_availability/contracts.py`, `src/cnc_spindle_index/machine_availability/availability_store.py`, `src/cnc_spindle_index/machine_availability/service.py` | `tests/test_machine_availability.py` |
 
 ## 3. 边界条件与可靠性设计
 
@@ -41,6 +42,8 @@
 ## 4. 核心不变式与一致性约束
 
 - **版本与缓存一致性**：每次策略、词典、特征契约或权限配置发生发布或回滚，均生成确定性配置指纹并同步失效关联子系统缓存。
+- **可用状态单一事实源**：排产准入与检索共用 `cnc_quarantined_spindles ∪ cnc_machine_locks` 的持久不可用集合；锁定/隔离/验收复机等准入规则变化都在同一 WAL 事务内落账并推进世代、广播刷新检索段与查询缓存，重启后从 SQLite 重建，不依赖进程内批次记忆。
+- **复机验收闸门**：机台只能在对应隔离单/锁获得 `PASS` 检修验收后恢复接单；`FAIL` 保持隔离。不可用机台的新排班必须留下 `STG-*` 暂存去向（接口响应 + 链式凭证），复机晋升前完成与已承诺档期的半开重叠对账，撞档留 `CONFLICT` 而不是双重派出。
 - **并发写原子性**：所有状态切换均在 SQLite WAL 事务内执行版本校验与原子落盘，过期提交直接拒绝并保留错误码。
 - **数值与边界稳定性**：概率归一化、方差归约与空集指标计算均经过极端值保护，确保无 `NaN` / `Inf` 或除零异常。
 

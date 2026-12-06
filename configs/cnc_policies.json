@@ -3,6 +3,11 @@
   "window_boundary": "half_open",
   "strict_epoch_hash_check": true,
   "quarantine_on_alarm": true,
+  "availability": {
+    "default_unavailable_policy": "stage",
+    "resume_requires_pass_acceptance": true,
+    "persist_locks_across_generations": true
+  },
   "fault_severity": {
     "SPINDLE_VIBRATION_ISO10816": "CRITICAL",
     "TOOL_MAGAZINE_JAM": "HIGH",

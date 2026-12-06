@@ -81,6 +81,64 @@ class ShopIndexReceiptService:
             payload=payload,
         )
 
+    def record_event_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        event_type: ReceiptEventType,
+        epoch_id: str,
+        revision: int,
+        config_hash: str,
+        payload: dict[str, Any],
+    ) -> IndexReceiptRecord:
+        """Persist an arbitrary chained receipt inside the caller's transaction."""
+        return self._ledger.append_in_tx(
+            conn=conn,
+            event_type=event_type,
+            epoch_id=epoch_id,
+            revision=revision,
+            config_hash=config_hash,
+            payload=payload,
+        )
+
+    def record_machine_lock_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        epoch_id: str,
+        revision: int,
+        config_hash: str,
+        payload: dict[str, Any],
+    ) -> IndexReceiptRecord:
+        """Persist a MACHINE_LOCK receipt for a durable cross-generation lock."""
+        return self.record_event_in_tx(
+            conn, ReceiptEventType.MACHINE_LOCK, epoch_id, revision, config_hash, payload
+        )
+
+    def record_machine_acceptance_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        epoch_id: str,
+        revision: int,
+        config_hash: str,
+        payload: dict[str, Any],
+    ) -> IndexReceiptRecord:
+        """Persist a MACHINE_ACCEPTANCE receipt for a maintenance inspection verdict."""
+        return self.record_event_in_tx(
+            conn, ReceiptEventType.MACHINE_ACCEPTANCE, epoch_id, revision, config_hash, payload
+        )
+
+    def record_machine_resume_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        epoch_id: str,
+        revision: int,
+        config_hash: str,
+        payload: dict[str, Any],
+    ) -> IndexReceiptRecord:
+        """Persist a MACHINE_RESUMED receipt closing holds after a PASS acceptance."""
+        return self.record_event_in_tx(
+            conn, ReceiptEventType.MACHINE_RESUMED, epoch_id, revision, config_hash, payload
+        )
+
     def record_compaction_receipt(
         self,
         payload: dict[str, Any],

@@ -74,8 +74,65 @@ CREATE TABLE IF NOT EXISTS cnc_quarantined_spindles (
     severity TEXT NOT NULL,
     target_epoch_id TEXT NOT NULL,
     quarantined_at TEXT NOT NULL,
-    active INTEGER NOT NULL DEFAULT 1
+    active INTEGER NOT NULL DEFAULT 1,
+    resumed_at TEXT,
+    resume_acceptance_id TEXT
 );
+
+CREATE TABLE IF NOT EXISTS cnc_machine_locks (
+    lock_id TEXT PRIMARY KEY,
+    machine_id TEXT NOT NULL,
+    lock_kind TEXT NOT NULL,
+    reason_code TEXT NOT NULL,
+    source_ref TEXT,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_at TEXT NOT NULL,
+    epoch_id TEXT,
+    revision INTEGER NOT NULL DEFAULT 0,
+    released_at TEXT,
+    release_acceptance_id TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_cnc_machine_locks_machine
+    ON cnc_machine_locks(machine_id, status);
+
+CREATE TABLE IF NOT EXISTS cnc_machine_acceptances (
+    acceptance_id TEXT PRIMARY KEY,
+    machine_id TEXT NOT NULL,
+    ticket_id TEXT,
+    result TEXT NOT NULL,
+    inspector TEXT NOT NULL DEFAULT '',
+    checklist_json TEXT NOT NULL DEFAULT '{}',
+    note TEXT NOT NULL DEFAULT '',
+    accepted_at TEXT NOT NULL,
+    epoch_id TEXT,
+    revision INTEGER NOT NULL DEFAULT 0,
+    receipt_id TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_cnc_machine_acceptances_machine
+    ON cnc_machine_acceptances(machine_id, accepted_at);
+
+CREATE TABLE IF NOT EXISTS cnc_staged_schedules (
+    staging_id TEXT PRIMARY KEY,
+    event_id TEXT NOT NULL,
+    slot_id TEXT NOT NULL,
+    machine_id TEXT NOT NULL,
+    start_min INTEGER NOT NULL,
+    end_min INTEGER NOT NULL,
+    slot_json TEXT NOT NULL,
+    reason_code TEXT NOT NULL,
+    active_holds_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'STAGED',
+    destination TEXT NOT NULL DEFAULT 'STAGING_QUEUE',
+    created_at TEXT NOT NULL,
+    resolved_at TEXT,
+    receipt_id TEXT,
+    promoted_slot_id TEXT,
+    conflict_with_slot_id TEXT,
+    conflict_window_json TEXT,
+    resolution_note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_cnc_staged_schedules_machine_status
+    ON cnc_staged_schedules(machine_id, status);
 
 CREATE TABLE IF NOT EXISTS cnc_receipts (
     receipt_id TEXT PRIMARY KEY,
@@ -118,6 +175,9 @@ class CncWalStore:
     def _init_schema(self) -> None:
         with self.connect() as conn:
             conn.executescript(SCHEMA_SQL)
+            # Idempotent migrations for databases created by earlier snapshots.
+            self._ensure_column(conn, "cnc_quarantined_spindles", "resumed_at", "TEXT")
+            self._ensure_column(conn, "cnc_quarantined_spindles", "resume_acceptance_id", "TEXT")
             row = conn.execute("SELECT id FROM cnc_epoch_meta WHERE id = 1").fetchone()
             if row is None:
                 genesis_hash = canonical_sha256({"epoch_id": "EPOCH-0000", "revision": 0, "slots": []})
@@ -141,6 +201,13 @@ class CncWalStore:
                         now,
                     ),
                 )
+
+    @staticmethod
+    def _ensure_column(conn: sqlite3.Connection, table: str, column: str, declaration: str) -> None:
+        """Add a column when an older database schema is missing it (idempotent migration)."""
+        existing = {str(r["name"]) for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if column not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
 
     @contextmanager
     def immediate_transaction(self) -> Iterator[sqlite3.Connection]:
@@ -170,12 +237,23 @@ class CncWalStore:
             return dict(row)
 
     def list_quarantined_machines(self) -> set[str]:
-        """Return machine IDs currently under active spindle quarantine."""
+        """Return machine IDs under any active persistent unavailability hold.
+
+        The set unifies the spindle quarantine order ledger
+        (``cnc_quarantined_spindles``) with the cross-generation machine lock
+        registry (``cnc_machine_locks``). Scheduling admission and retrieval
+        share this single durable availability view, so stream locks survive
+        batch boundaries, interruption recovery, and process restart.
+        """
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT DISTINCT machine_id FROM cnc_quarantined_spindles WHERE active = 1"
+                """
+                SELECT DISTINCT machine_id FROM cnc_quarantined_spindles WHERE active = 1
+                UNION
+                SELECT DISTINCT machine_id FROM cnc_machine_locks WHERE status = 'ACTIVE'
+                """
             ).fetchall()
-            return {str(r["machine_id"]) for r in rows}
+            return {str(r[0]) for r in rows}
 
     def journal_mode(self) -> str:
         """Inspect active SQLite journal_mode pragma."""

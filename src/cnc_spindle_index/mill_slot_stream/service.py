@@ -38,6 +38,11 @@ class MillSlotStreamService:
         """Validate a stream of incremental CNC slot events."""
         return ingest_delta_stream(raw_events, workcenters, strict=strict)
 
+    @staticmethod
+    def materialize_event(event: SlotDeltaEvent, workcenter: WorkcenterProfile) -> NormalizedSlotRecord:
+        """Project one validated UPSERT event onto its workcenter kinematic envelope."""
+        return materialize_slot(event, workcenter)
+
     def apply_deltas_to_state(
         self,
         current_slots: dict[str, NormalizedSlotRecord],

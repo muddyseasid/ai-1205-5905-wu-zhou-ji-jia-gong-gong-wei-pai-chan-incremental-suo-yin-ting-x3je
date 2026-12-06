@@ -242,6 +242,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_rb.add_argument("--machine-id", required=True)
     p_rb.add_argument("--fault-code", required=True)
     p_rb.add_argument("--target-epoch", default=None)
+
+    p_acc = sub.add_parser("accept-machine", help="Record maintenance acceptance; PASS resumes the machine")
+    p_acc.add_argument("--db", required=True)
+    p_acc.add_argument("--machine-id", required=True)
+    p_acc.add_argument("--ticket-id", default=None)
+    p_acc.add_argument("--result", default="PASS", choices=["PASS", "FAIL"])
+    p_acc.add_argument("--inspector", default="")
+    p_acc.add_argument("--note", default="")
+    p_acc.add_argument("--expected-revision", type=int, default=None)
+
+    p_avail = sub.add_parser("availability", help="Show persistent locks, quarantines, acceptances, and staging")
+    p_avail.add_argument("--db", required=True)
+    p_avail.add_argument("--machine-id", default=None)
+
+    p_stage = sub.add_parser("list-staging", help="List schedules staged for unavailable machines")
+    p_stage.add_argument("--db", required=True)
+    p_stage.add_argument("--machine-id", default=None)
+    p_stage.add_argument("--status", default=None)
     return parser
 
 
@@ -278,6 +296,40 @@ def main(argv: list[str] | None = None) -> int:
             }
         )
         print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    if args.command == "accept-machine":
+        engine = CncWorkbenchEngine(db_path=args.db, config_dir=_resolve_project_root() / "configs")
+        res = engine.accept_machine(
+            {
+                "machine_id": args.machine_id,
+                "ticket_id": args.ticket_id,
+                "result": args.result,
+                "inspector": args.inspector,
+                "note": args.note,
+                "expected_revision": args.expected_revision,
+            }
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    if args.command == "availability":
+        engine = CncWorkbenchEngine(db_path=args.db, config_dir=_resolve_project_root() / "configs")
+        print(
+            json.dumps(
+                engine.machine_availability(machine_id=args.machine_id),
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+    if args.command == "list-staging":
+        engine = CncWorkbenchEngine(db_path=args.db, config_dir=_resolve_project_root() / "configs")
+        print(
+            json.dumps(
+                engine.list_staged_schedules(machine_id=args.machine_id, status=args.status),
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
         return 0
     return 1
 

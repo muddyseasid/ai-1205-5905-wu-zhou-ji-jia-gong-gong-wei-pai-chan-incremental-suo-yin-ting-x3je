@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from cnc_spindle_index.machine_availability.contracts import StagedScheduleDisposition
+
 
 class RevisionConflictError(RuntimeError):
     """Raised when SQLite WAL BEGIN IMMEDIATE detects an optimistic revision mismatch."""
@@ -62,6 +64,9 @@ class EpochCommitResult:
     canceled_slot_ids: tuple[str, ...]
     broadcast_modules: tuple[str, ...]
     receipt_id: str
+    staged_schedules: tuple[StagedScheduleDisposition, ...] = field(default_factory=tuple)
+    locked_machines: tuple[str, ...] = field(default_factory=tuple)
+    unavailable_machines: tuple[str, ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -74,4 +79,9 @@ class EpochCommitResult:
             "canceled_slot_ids": list(self.canceled_slot_ids),
             "broadcast_modules": list(self.broadcast_modules),
             "receipt_id": self.receipt_id,
+            "staged_schedules": [item.to_dict() for item in self.staged_schedules],
+            "staged_count": len(self.staged_schedules),
+            "locked_machines": list(self.locked_machines),
+            "unavailable_machines": list(self.unavailable_machines),
+            "availability_disposition": "STAGED" if self.staged_schedules else "COMMITTED",
         }

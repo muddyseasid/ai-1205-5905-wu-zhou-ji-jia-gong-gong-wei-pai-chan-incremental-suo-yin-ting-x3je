@@ -30,6 +30,9 @@
 ## 2. SQLite WAL 持久化表
 
 - `cnc_epoch_meta`：单行活跃世代指针（`id=1`, `revision`, `active_epoch_id`, `active_config_hash`, `updated_at`）。
-- `cnc_epoch_snapshots`：世代历史快照表（`epoch_id`, `revision`, `config_hash`, `parent_epoch_id`, `status`, `snapshot_json`, `created_at`）。
-- `cnc_quarantined_spindles`：主轴停机隔离单表（`ticket_id`, `machine_id`, `fault_code`, `severity`, `target_epoch_id`, `quarantined_at`, `active`）。
-- `cnc_receipts`：链式凭证表（`receipt_id`, `event_type`, `epoch_id`, `revision`, `config_hash`, `prev_receipt_hash`, `receipt_hash`, `payload_json`, `created_at`）。
+- `cnc_epoch_snapshots`：世代历史快照表（`epoch_id`, `revision`, `config_hash`, `parent_epoch_id`, `status`（`GENESIS/COMMITTED/ROLLED_BACK/MACHINE_LOCKED/RESUMED`）, `snapshot_json`, `created_at`）。
+- `cnc_quarantined_spindles`：主轴停机隔离单表（`ticket_id`, `machine_id`, `fault_code`, `severity`, `target_epoch_id`, `quarantined_at`, `active`, `resumed_at`, `resume_acceptance_id`）；后两列由验收复机事务回写，旧库启动时幂等 `ALTER TABLE ADD COLUMN` 迁移。
+- `cnc_machine_locks`：跨世代机台锁注册表（`lock_id`（`LCK-*`）, `machine_id`, `lock_kind`（`STREAM_LOCK/MANUAL_LOCK/QUARANTINE`）, `reason_code`, `source_ref`（流事件 ID 或 `QRT-*`）, `status`（`ACTIVE/RELEASED`）, `created_at`, `epoch_id`, `revision`, `released_at`, `release_acceptance_id`）。活跃锁与活跃隔离单取并集即为持久不可用机台集合。
+- `cnc_machine_acceptances`：检修验收/复机记录（`acceptance_id`（`ACPT-*`）, `machine_id`, `ticket_id`（可空）, `result`（`PASS/FAIL`）, `inspector`, `checklist_json`, `note`, `accepted_at`, `epoch_id`, `revision`, `receipt_id`）。只有 `PASS` 会触发隔离单关闭与锁释放。
+- `cnc_staged_schedules`：不可用机台新排班的暂存去向表（`staging_id`（`STG-*`）, `event_id`, `slot_id`, `machine_id`, `start_min`, `end_min`, `slot_json`（完整 `NormalizedSlotRecord` 快照）, `reason_code`, `active_holds_json`, `status`（`STAGED/PROMOTED/CONFLICT/CANCELLED`）, `destination`（`STAGING_QUEUE`）, `created_at`, `resolved_at`, `receipt_id`, `promoted_slot_id`, `conflict_with_slot_id`, `conflict_window_json`, `resolution_note`）。
+- `cnc_receipts`：链式凭证表（`receipt_id`, `event_type`（`EPOCH_COMMIT/SPINDLE_ROLLBACK/TOMBSTONE_COMPACTION/MACHINE_LOCK/MACHINE_ACCEPTANCE/MACHINE_RESUMED`）, `epoch_id`, `revision`, `config_hash`, `prev_receipt_hash`, `receipt_hash`, `payload_json`, `created_at`）。暂存去向同时写入提交凭证 `payload.staged_schedules[]`，复机对账写入 `MACHINE_RESUMED` 凭证 `payload.reconciled_staged_schedules[]`。

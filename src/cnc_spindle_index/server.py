@@ -19,6 +19,11 @@ from cnc_spindle_index.axis_spec_inverted import (
 )
 from cnc_spindle_index.core import CncWalStore
 from cnc_spindle_index.fixture_bitmap_seg import FixtureBitmapSegService
+from cnc_spindle_index.machine_availability import (
+    AvailabilityError,
+    MachineAcceptanceRequest,
+    MachineAvailabilityService,
+)
 from cnc_spindle_index.machining_slot_query import MachiningSlotQueryService, SlotSearchQuery
 from cnc_spindle_index.mill_slot_stream import MillSlotStreamService, StreamValidationError
 from cnc_spindle_index.shop_epoch_commit import (
@@ -41,7 +46,7 @@ def _load_json_optional(path: Path, default: dict[str, Any]) -> dict[str, Any]:
 
 
 class CncWorkbenchEngine:
-    """Thread-safe orchestrator wiring all 7 independent CNC index & rollback subsystems."""
+    """Thread-safe orchestrator wiring all CNC index, rollback, and availability subsystems."""
 
     def __init__(
         self,
@@ -55,12 +60,18 @@ class CncWorkbenchEngine:
         sqlite_cfg = defaults.get("sqlite", {})
         retrieval_cfg = defaults.get("retrieval", {})
         bitmap_cfg = defaults.get("bitmap_segment", {})
+        availability_cfg = policies.get("availability", {})
 
         self._lock = threading.RLock()
         self.wal_store = CncWalStore(
             db_path=db_path,
             busy_timeout_ms=int(sqlite_cfg.get("busy_timeout_ms", 5000)),
         )
+        # Single persistent availability state shared by commit admission and search.
+        self.availability_service = MachineAvailabilityService(self.wal_store)
+        self._default_unavailable_policy = str(
+            availability_cfg.get("default_unavailable_policy", "stage")
+        ).lower()
         self.stream_service = MillSlotStreamService()
         self.axis_service = AxisSpecInvertedService()
         self.bitmap_service = FixtureBitmapSegService(
@@ -73,6 +84,7 @@ class CncWorkbenchEngine:
             rrf_k=int(retrieval_cfg.get("rrf_k", 60)),
             zero_var_eps=float(retrieval_cfg.get("zero_variance_eps", 1e-12)),
             channel_weights=retrieval_cfg.get("channel_weights"),
+            availability_provider=self.availability_service.unavailable_machines,
         )
         self.receipt_service = ShopIndexReceiptService(self.wal_store)
         self.epoch_service = ShopEpochCommitService(
@@ -83,6 +95,7 @@ class CncWorkbenchEngine:
             query_service=self.query_service,
             receipt_service=self.receipt_service,
             policy_version=str(policies.get("policy_version", "2026.12-cnc-v1")),
+            availability_service=self.availability_service,
         )
         self.rollback_service = SpindleFaultRollbackService(
             wal_store=self.wal_store,
@@ -95,6 +108,7 @@ class CncWorkbenchEngine:
     def health_snapshot(self) -> dict[str, Any]:
         with self._lock:
             meta = self.epoch_service.current_meta()
+            availability = self.availability_service.summary()
             return {
                 "status": "ok",
                 "service": "cnc-spindle-index",
@@ -105,15 +119,26 @@ class CncWorkbenchEngine:
                 "axis_slot_count": self.axis_service.stats().slot_count,
                 "bitmap_live_slots": self.bitmap_service.stats().live_slots,
                 "receipt_chain_valid": self.receipt_service.verify_receipt_chain().valid,
+                "unavailable_machines": availability["unavailable_machines"],
+                "unavailable_machine_count": availability["machine_count"],
+                "active_quarantine_count": availability["active_quarantine_count"],
+                "active_lock_count": availability["active_lock_count"],
+                "staged_schedule_count": availability["staged_count"],
             }
 
     def commit_slots(self, payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
+            policy = str(
+                payload.get("unavailable_policy")
+                or payload.get("on_unavailable")
+                or self._default_unavailable_policy
+            ).lower()
             result = self.epoch_service.commit_deltas(
                 raw_workcenters=payload.get("workcenters", []),
                 raw_deltas=payload.get("deltas", []),
                 expected_revision=payload.get("expected_revision"),
                 strict_stream=bool(payload.get("strict_stream", False)),
+                unavailable_policy=policy,
             )
             return result.to_dict()
 
@@ -129,6 +154,54 @@ class CncWorkbenchEngine:
             )
             result = self.rollback_service.rollback_on_fault(alarm)
             return result.to_dict()
+
+    def accept_machine(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Record maintenance acceptance and resume the machine only after PASS."""
+        with self._lock:
+            request = MachineAcceptanceRequest.from_dict(payload)
+            result = self.epoch_service.accept_machine_resume(request)
+            return result.to_dict()
+
+    # Backward/ergonomic aliases for the acceptance-and-resume entrypoint.
+    record_acceptance = accept_machine
+    resume_machine = accept_machine
+
+    def lock_machine(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Persist an explicit cross-generation machine lock and recompute retrieval."""
+        with self._lock:
+            result = self.epoch_service.lock_machine_now(
+                machine_id=str(payload.get("machine_id", "")),
+                reason_code=str(payload.get("reason_code", payload.get("lock_reason", "MANUAL_LOCK"))),
+                source_ref=payload.get("source_ref") or payload.get("event_id"),
+                expected_revision=payload.get("expected_revision"),
+            )
+            return result.to_dict()
+
+    def machine_availability(self, machine_id: str | None = None) -> dict[str, Any]:
+        with self._lock:
+            return self.availability_service.summary(machine_id=machine_id or None)
+
+    def quarantine_summary(self, active_only: bool = True) -> dict[str, Any]:
+        with self._lock:
+            tickets = self.rollback_service.list_quarantine_tickets(active_only=active_only)
+            return {
+                "active_only": active_only,
+                "ticket_count": len(tickets),
+                "quarantined_machines": sorted({t.machine_id for t in tickets}),
+                "tickets": [t.to_dict() for t in tickets],
+            }
+
+    def list_staged_schedules(
+        self,
+        machine_id: str | None = None,
+        status: str | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            records = self.availability_service.list_staged(machine_id=machine_id or None, status=status or None)
+            return {
+                "count": len(records),
+                "staged_schedules": records,
+            }
 
     @staticmethod
     def _parse_search_query(raw: dict[str, Any]) -> SlotSearchQuery:
@@ -195,6 +268,53 @@ ROUTES_CATALOG = [
     {"method": "GET", "path": "/api/v1/cnc/receipts", "module": "shop_index_receipt"},
 ]
 
+# Extended availability lifecycle routes (M8). Kept separate so the original
+# six-route contract in ROUTES_CATALOG remains stable for older clients/tests.
+EXTENDED_ROUTES_CATALOG = [
+    {
+        "method": "GET",
+        "path": "/api/v1/cnc/machines/availability",
+        "module": "machine_availability",
+        "description": "Persistent locks, quarantine tickets, acceptances, and staging counts",
+    },
+    {
+        "method": "GET",
+        "path": "/api/v1/cnc/spindle/quarantine",
+        "module": "spindle_fault_rollback",
+        "description": "List spindle isolation orders (optional active_only query)",
+    },
+    {
+        "method": "GET",
+        "path": "/api/v1/cnc/slots/staging",
+        "module": "machine_availability",
+        "description": "List schedules diverted to the staging queue for unavailable machines",
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/cnc/machines/lock",
+        "module": "machine_availability",
+        "description": "Persist an explicit cross-generation machine lock and recompute retrieval",
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/cnc/spindle/acceptance",
+        "module": "machine_availability",
+        "description": "Record maintenance acceptance; PASS closes holds and resumes order-taking",
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/cnc/machines/acceptance",
+        "module": "machine_availability",
+        "description": "Alias of /api/v1/cnc/spindle/acceptance",
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/cnc/machines/resume",
+        "module": "machine_availability",
+        "description": "Alias of /api/v1/cnc/spindle/acceptance (resume after PASS)",
+    },
+]
+
 
 def create_http_server(
     host: str,
@@ -231,7 +351,29 @@ def create_http_server(
                 self._send_json(HTTPStatus.OK, engine.health_snapshot())
                 return
             if parsed.path == "/routes":
-                self._send_json(HTTPStatus.OK, {"routes": ROUTES_CATALOG})
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"routes": ROUTES_CATALOG, "extended_routes": EXTENDED_ROUTES_CATALOG},
+                )
+                return
+            if parsed.path == "/api/v1/cnc/machines/availability":
+                qs = parse_qs(parsed.query)
+                machine_id = qs.get("machine_id", [None])[0]
+                self._send_json(HTTPStatus.OK, engine.machine_availability(machine_id=machine_id))
+                return
+            if parsed.path == "/api/v1/cnc/spindle/quarantine":
+                qs = parse_qs(parsed.query)
+                active_only = qs.get("active_only", ["true"])[0].lower() not in {"0", "false", "no", "off"}
+                self._send_json(HTTPStatus.OK, engine.quarantine_summary(active_only=active_only))
+                return
+            if parsed.path == "/api/v1/cnc/slots/staging":
+                qs = parse_qs(parsed.query)
+                machine_id = qs.get("machine_id", [None])[0]
+                status = qs.get("status", [None])[0]
+                self._send_json(
+                    HTTPStatus.OK,
+                    engine.list_staged_schedules(machine_id=machine_id, status=status),
+                )
                 return
             if parsed.path == "/api/v1/cnc/receipts":
                 qs = parse_qs(parsed.query)
@@ -263,6 +405,16 @@ def create_http_server(
                 if parsed.path == "/api/v1/cnc/spindle/rollback":
                     self._send_json(HTTPStatus.OK, engine.rollback_spindle(body))
                     return
+                if parsed.path in (
+                    "/api/v1/cnc/spindle/acceptance",
+                    "/api/v1/cnc/machines/acceptance",
+                    "/api/v1/cnc/machines/resume",
+                ):
+                    self._send_json(HTTPStatus.OK, engine.accept_machine(body))
+                    return
+                if parsed.path == "/api/v1/cnc/machines/lock":
+                    self._send_json(HTTPStatus.OK, engine.lock_machine(body))
+                    return
                 if parsed.path == "/api/v1/cnc/slots/search":
                     self._send_json(HTTPStatus.OK, engine.search_slots(body))
                     return
@@ -271,6 +423,13 @@ def create_http_server(
                 return
             except EpochNotFoundError as exc:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc), "code": "EpochNotFoundError"})
+                return
+            except AvailabilityError as exc:
+                status = HTTPStatus.NOT_FOUND if exc.code in {"ACCEPTANCE_TICKET_NOT_FOUND"} else HTTPStatus.UNPROCESSABLE_ENTITY
+                self._send_json(
+                    status,
+                    {"error": str(exc), "code": exc.code, "details": exc.details},
+                )
                 return
             except (StreamValidationError, ScheduleOverlapError, SpindleRollbackError, ValueError) as exc:
                 self._send_json(
