@@ -1,0 +1,72 @@
+{
+  "malformed_windows": [
+    {
+      "event_id": "DIRTY-WIN-ZERO",
+      "op": "UPSERT_SLOT",
+      "slot_id": "SLOT-ZERO-LEN",
+      "machine_id": "WC-5X-DMU50-01",
+      "start_min": 720,
+      "end_min": 720,
+      "available_tools": 20,
+      "spindle_load_pct": 25.0,
+      "thermal_offset_um": 1.2,
+      "active_fixtures": ["ZERO_POINT_96"],
+      "active_probes": ["PROBE_OMP60"],
+      "recorded_at": "2026-12-05T02:00:00Z"
+    },
+    {
+      "event_id": "DIRTY-WIN-INVERTED",
+      "op": "UPSERT_SLOT",
+      "slot_id": "SLOT-INVERTED",
+      "machine_id": "WC-5X-C42U-02",
+      "start_min": 900,
+      "end_min": 600,
+      "available_tools": 24,
+      "spindle_load_pct": 30.0,
+      "thermal_offset_um": 1.1,
+      "active_fixtures": ["PALLET_EROWA_148"],
+      "active_probes": ["PROBE_OMP60"],
+      "recorded_at": "2026-12-05T02:01:00Z"
+    },
+    {
+      "event_id": "DIRTY-BAD-RPM",
+      "op": "UPSERT_SLOT",
+      "slot_id": "SLOT-NEG-TOOLS",
+      "machine_id": "WC-5X-D500-03",
+      "start_min": 100,
+      "end_min": 300,
+      "available_tools": -5,
+      "spindle_load_pct": 120.0,
+      "thermal_offset_um": 0.9,
+      "active_fixtures": ["PALLET_EROWA_148"],
+      "active_probes": ["PROBE_OMP60"],
+      "recorded_at": "2026-12-05T02:02:00Z"
+    }
+  ],
+  "overlapping_slot": {
+    "event_id": "DIRTY-OVERLAP-01",
+    "op": "UPSERT_SLOT",
+    "slot_id": "SLOT-DMU50-OVERLAP",
+    "machine_id": "WC-5X-DMU50-01",
+    "start_min": 360,
+    "end_min": 600,
+    "available_tools": 30,
+    "spindle_load_pct": 40.0,
+    "thermal_offset_um": 1.5,
+    "active_fixtures": ["ZERO_POINT_96"],
+    "active_probes": ["PROBE_OMP60"],
+    "recorded_at": "2026-12-05T02:05:00Z"
+  },
+  "constant_score_probe_values": [1000000000.0, 1000000000.0, 1000000000.0],
+  "large_offset_probe_values": [1000000000.1, 1000000000.2, 1000000000.3],
+  "empty_hit_query": {
+    "required_x_mm": 600.0,
+    "required_y_mm": 500.0,
+    "required_z_mm": 400.0,
+    "required_rpm": 16000,
+    "max_repeat_um": 5.0,
+    "required_fixtures": ["NONEXISTENT_VACUUM_CHUCK"],
+    "required_probes": ["PROBE_OMP60"],
+    "top_k": 3
+  }
+}

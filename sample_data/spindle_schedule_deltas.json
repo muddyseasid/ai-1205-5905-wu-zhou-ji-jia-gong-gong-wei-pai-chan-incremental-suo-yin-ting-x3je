@@ -1,0 +1,125 @@
+{
+  "epoch_1_deltas": [
+    {
+      "event_id": "EVT-20261205-0001",
+      "op": "UPSERT_SLOT",
+      "slot_id": "SLOT-DMU50-SHIFT1",
+      "machine_id": "WC-5X-DMU50-01",
+      "start_min": 0,
+      "end_min": 480,
+      "available_tools": 44,
+      "spindle_load_pct": 42.0,
+      "thermal_offset_um": 1.8,
+      "active_fixtures": ["ZERO_POINT_96", "SCHUNK_VERO_S"],
+      "active_probes": ["PROBE_OMP60", "LASER_TOOL_SETTER"],
+      "recorded_at": "2026-12-05T00:00:00Z"
+    },
+    {
+      "event_id": "EVT-20261205-0002",
+      "op": "UPSERT_SLOT",
+      "slot_id": "SLOT-C42U-SHIFT1",
+      "machine_id": "WC-5X-C42U-02",
+      "start_min": 0,
+      "end_min": 480,
+      "available_tools": 68,
+      "spindle_load_pct": 31.5,
+      "thermal_offset_um": 1.1,
+      "active_fixtures": ["ZERO_POINT_96", "PALLET_EROWA_148", "TRUNNION_ROTARY_250"],
+      "active_probes": ["PROBE_OMP60", "LASER_TOOL_SETTER", "THROUGH_COOLANT_70BAR"],
+      "recorded_at": "2026-12-05T00:02:00Z"
+    },
+    {
+      "event_id": "EVT-20261205-0003",
+      "op": "UPSERT_SLOT",
+      "slot_id": "SLOT-D500-SHIFT1",
+      "machine_id": "WC-5X-D500-03",
+      "start_min": 60,
+      "end_min": 540,
+      "available_tools": 90,
+      "spindle_load_pct": 38.0,
+      "thermal_offset_um": 0.9,
+      "active_fixtures": ["PALLET_EROWA_148", "SCHUNK_VERO_S"],
+      "active_probes": ["PROBE_OMP60", "LASER_TOOL_SETTER"],
+      "recorded_at": "2026-12-05T00:04:00Z"
+    },
+    {
+      "event_id": "EVT-20261205-0004",
+      "op": "UPSERT_SLOT",
+      "slot_id": "SLOT-I700-SHIFT1",
+      "machine_id": "WC-5X-I700-04",
+      "start_min": 120,
+      "end_min": 600,
+      "available_tools": 56,
+      "spindle_load_pct": 48.5,
+      "thermal_offset_um": 2.1,
+      "active_fixtures": ["ZERO_POINT_96", "TRUNNION_ROTARY_250"],
+      "active_probes": ["PROBE_OMP60", "THROUGH_COOLANT_70BAR"],
+      "recorded_at": "2026-12-05T00:06:00Z"
+    },
+    {
+      "event_id": "EVT-20261205-0005",
+      "op": "UPSERT_SLOT",
+      "slot_id": "SLOT-MU5000-SHIFT1",
+      "machine_id": "WC-5X-MU5000-05",
+      "start_min": 0,
+      "end_min": 480,
+      "available_tools": 74,
+      "spindle_load_pct": 36.0,
+      "thermal_offset_um": 1.4,
+      "active_fixtures": ["PALLET_EROWA_148", "TRUNNION_ROTARY_250"],
+      "active_probes": ["PROBE_OMP60", "LASER_TOOL_SETTER", "THROUGH_COOLANT_70BAR"],
+      "recorded_at": "2026-12-05T00:08:00Z"
+    },
+    {
+      "event_id": "EVT-20261205-0006",
+      "op": "UPSERT_SLOT",
+      "slot_id": "SLOT-P500U-SHIFT1",
+      "machine_id": "WC-5X-P500U-06",
+      "start_min": 480,
+      "end_min": 960,
+      "available_tools": 60,
+      "spindle_load_pct": 29.0,
+      "thermal_offset_um": 1.0,
+      "active_fixtures": ["ZERO_POINT_96", "PALLET_EROWA_148"],
+      "active_probes": ["PROBE_OMP60", "LASER_TOOL_SETTER"],
+      "recorded_at": "2026-12-05T00:10:00Z"
+    }
+  ],
+  "epoch_2_deltas": [
+    {
+      "event_id": "EVT-20261205-0101",
+      "op": "UPSERT_SLOT",
+      "slot_id": "SLOT-DMU50-SHIFT2",
+      "machine_id": "WC-5X-DMU50-01",
+      "start_min": 480,
+      "end_min": 960,
+      "available_tools": 48,
+      "spindle_load_pct": 35.0,
+      "thermal_offset_um": 1.6,
+      "active_fixtures": ["ZERO_POINT_96", "SCHUNK_VERO_S"],
+      "active_probes": ["PROBE_OMP60", "LASER_TOOL_SETTER", "THROUGH_COOLANT_70BAR"],
+      "recorded_at": "2026-12-05T01:00:00Z"
+    },
+    {
+      "event_id": "EVT-20261205-0102",
+      "op": "UPSERT_SLOT",
+      "slot_id": "SLOT-C42U-SHIFT2",
+      "machine_id": "WC-5X-C42U-02",
+      "start_min": 480,
+      "end_min": 960,
+      "available_tools": 70,
+      "spindle_load_pct": 28.0,
+      "thermal_offset_um": 1.0,
+      "active_fixtures": ["ZERO_POINT_96", "PALLET_EROWA_148"],
+      "active_probes": ["PROBE_OMP60", "LASER_TOOL_SETTER", "THROUGH_COOLANT_70BAR"],
+      "recorded_at": "2026-12-05T01:05:00Z"
+    },
+    {
+      "event_id": "EVT-20261205-0103",
+      "op": "CANCEL_SLOT",
+      "slot_id": "SLOT-I700-SHIFT1",
+      "machine_id": "WC-5X-I700-04",
+      "recorded_at": "2026-12-05T01:10:00Z"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "policy_version": "2026.12-cnc-v1",
+  "window_boundary": "half_open",
+  "strict_epoch_hash_check": true,
+  "quarantine_on_alarm": true,
+  "fault_severity": {
+    "SPINDLE_VIBRATION_ISO10816": "CRITICAL",
+    "TOOL_MAGAZINE_JAM": "HIGH",
+    "THERMAL_DRIFT_EXCEEDED": "HIGH",
+    "AXIS_SERVO_FOLLOWING_ERR": "CRITICAL"
+  },
+  "tolerance_thresholds": {
+    "max_vibration_mm_s": 2.8,
+    "max_repeatability_um": 8.0,
+    "min_spindle_rpm": 12000
+  }
+}

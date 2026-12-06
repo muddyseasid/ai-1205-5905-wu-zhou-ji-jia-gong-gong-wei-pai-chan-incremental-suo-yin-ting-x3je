@@ -1,0 +1,24 @@
+{
+  "service": "cnc-spindle-index",
+  "schema_version": "1.0.0",
+  "sqlite": {
+    "journal_mode": "WAL",
+    "synchronous": "NORMAL",
+    "busy_timeout_ms": 5000
+  },
+  "retrieval": {
+    "default_top_k": 5,
+    "rrf_k": 60,
+    "fusion_mode": "rrf",
+    "channel_weights": {
+      "axis_headroom": 0.40,
+      "spindle_fitness": 0.35,
+      "window_urgency": 0.25
+    },
+    "zero_variance_eps": 1e-12
+  },
+  "bitmap_segment": {
+    "compaction_tombstone_ratio": 0.30,
+    "min_compaction_slots": 4
+  }
+}
